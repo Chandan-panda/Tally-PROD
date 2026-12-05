@@ -134,7 +134,13 @@ export default function Splits() {
                   {(s.shares || []).map(sh => (
                     <button
                       key={sh.id}
-                      onClick={() => toggle.mutate({ id: sh.id, settled: !sh.settled })}
+                      onClick={() => {
+                        if (isGuest) {
+                          requireAuth()
+                          return
+                        }
+                        toggle.mutate({ id: sh.id, settled: !sh.settled })
+                      }}
                       title={sh.settled ? 'Mark as pending' : 'Mark as settled'}
                       className={cls('rounded-full border px-3 py-1.5 text-sm transition-all', sh.settled ? 'border-line text-soft line-through opacity-60' : 'border-accent/40 bg-accentsoft text-accent font-medium')}
                     >

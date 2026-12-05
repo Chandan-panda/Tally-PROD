@@ -17,26 +17,35 @@ export async function materializeDueRules(uid: string, rules: RecurringRule[]): 
   const today = format(new Date(), 'yyyy-MM-dd')
   let posted = 0
   for (const rule of rules) {
-    if (!rule.active) continue
+    if (!rule.active || !rule.auto_post) continue
     let next = rule.next_date
     const txs: Record<string, unknown>[] = []
     let guard = 0
     while (next <= today && (!rule.end_date || next <= rule.end_date) && guard < 366) {
-      if (rule.auto_post) {
-        txs.push({
-          user_id: uid, type: rule.type, amount: rule.amount, account_id: rule.account_id,
-          to_account_id: rule.to_account_id, category_id: rule.category_id, date: next, note: rule.note
-        })
-      }
+      txs.push({
+        user_id: uid,
+        type: rule.type,
+        amount: rule.amount,
+        account_id: rule.account_id,
+        to_account_id: rule.to_account_id,
+        category_id: rule.category_id,
+        date: next,
+        note: rule.note
+      })
       next = advance(next, rule.frequency, rule.interval)
       guard++
     }
-    if (next !== rule.next_date && rule.auto_post) {
+    if (next !== rule.next_date) {
       if (txs.length) {
         const { error } = await supabase.from('transactions').insert(txs)
-        if (!error) posted += txs.length
+        if (error) continue
+        posted += txs.length
       }
-      await supabase.from('recurring_rules').update({ next_date: next }).eq('id', rule.id)
+      const expired = Boolean(rule.end_date && next > rule.end_date)
+      await supabase
+        .from('recurring_rules')
+        .update({ next_date: next, active: expired ? false : rule.active })
+        .eq('id', rule.id)
     }
   }
   return posted

@@ -61,10 +61,18 @@ export default function Settings() {
 
   async function submitCat(e: React.FormEvent) {
     e.preventDefault()
+    if (isGuest) {
+      requireAuth()
+      return
+    }
     if (!catName.trim()) return setCatError('Name the category.')
-    await saveCategory.mutateAsync({ id: editingCat?.id, name: catName.trim(), kind: editingCat?.kind || kind, icon: catIcon || '✨', color: catColor })
-    toast(editingCat ? 'Category updated' : 'Category created', 'pos')
-    setCatOpen(false)
+    try {
+      await saveCategory.mutateAsync({ id: editingCat?.id, name: catName.trim(), kind: editingCat?.kind || kind, icon: catIcon || '✨', color: catColor })
+      toast(editingCat ? 'Category updated' : 'Category created', 'pos')
+      setCatOpen(false)
+    } catch {
+      setCatError('Could not save category.')
+    }
   }
 
   async function onImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -114,14 +122,26 @@ export default function Settings() {
           </Field>
         </div>
         <div className="mt-4">
-          <Button onClick={async () => {
-            await saveProfile.mutateAsync({
-              display_name: name.trim() || null,
-              dob: dob || null,
-              gender: gender || null
-            })
-            toast('Personal details saved', 'pos')
-          }}>Save details</Button>
+          <Button
+            onClick={async () => {
+              if (isGuest) {
+                requireAuth()
+                return
+              }
+              try {
+                await saveProfile.mutateAsync({
+                  display_name: name.trim() || null,
+                  dob: dob || null,
+                  gender: gender || null
+                })
+                toast('Personal details saved', 'pos')
+              } catch {
+                toast('Could not save details', 'neg')
+              }
+            }}
+          >
+            Save details
+          </Button>
         </div>
       </Card>
 
@@ -130,7 +150,18 @@ export default function Settings() {
         <h2 className="mb-4 font-display text-lg font-semibold">Preferences</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Currency">
-            <Select value={profile?.currency || 'INR'} onChange={e => { saveProfile.mutate({ currency: e.target.value }); toast('Currency updated', 'pos') }}>
+            <Select
+              value={profile?.currency || 'INR'}
+              onChange={async e => {
+                if (isGuest) { requireAuth(); return }
+                try {
+                  await saveProfile.mutateAsync({ currency: e.target.value })
+                  toast('Currency updated', 'pos')
+                } catch {
+                  toast('Could not update currency', 'neg')
+                }
+              }}
+            >
               {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
             </Select>
           </Field>
@@ -138,9 +169,20 @@ export default function Settings() {
         <div className="mt-4">
           <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-soft">Theme</span>
           <Segmented
-            value={(profile?.theme || 'light') as 'light' | 'dark' | 'system'}
-            onChange={t => saveProfile.mutate({ theme: t })}
-            options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]}
+            value={(profile?.theme || 'dark') as 'light' | 'dark' | 'system'}
+            onChange={async t => {
+              if (isGuest) {
+                requireAuth()
+                return
+              }
+              try {
+                await saveProfile.mutateAsync({ theme: t })
+                toast(`Theme set to ${t}`, 'pos')
+              } catch {
+                toast('Could not save theme preference', 'neg')
+              }
+            }}
+            options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]}
           />
         </div>
       </Card>
@@ -186,7 +228,17 @@ export default function Settings() {
           <h2 className="font-display text-lg font-semibold">Categories</h2>
           <div className="flex items-center gap-2">
             <Segmented value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
-            <Button onClick={() => openCatForm()}>+ Add</Button>
+            <Button
+              onClick={() => {
+                if (isGuest) {
+                  requireAuth()
+                  return
+                }
+                openCatForm()
+              }}
+            >
+              + Add
+            </Button>
           </div>
         </div>
         <div className="divide-y divide-line">
@@ -195,8 +247,31 @@ export default function Settings() {
               <span className="grid h-9 w-9 place-items-center rounded-xl text-lg" style={{ background: `${c.color}22` }}>{c.icon}</span>
               <span className="flex-1 text-sm font-medium">{c.name}{c.archived && <span className="ml-2 text-xs font-normal text-soft">archived</span>}</span>
               <span className="h-3 w-3 rounded-full" style={{ background: c.color }} />
-              <button onClick={() => openCatForm(c)} className="text-xs text-soft hover:text-ink">Edit</button>
-              <button onClick={async () => { await saveCategory.mutateAsync({ id: c.id, archived: !c.archived }); toast(c.archived ? 'Category restored' : 'Category archived', 'neutral') }} className="text-xs text-soft hover:text-ink">{c.archived ? 'Restore' : 'Archive'}</button>
+              <button
+                onClick={() => {
+                  if (isGuest) {
+                    requireAuth()
+                    return
+                  }
+                  openCatForm(c)
+                }}
+                className="text-xs text-soft hover:text-ink"
+              >
+                Edit
+              </button>
+              <button
+                onClick={async () => {
+                  if (isGuest) {
+                    requireAuth()
+                    return
+                  }
+                  await saveCategory.mutateAsync({ id: c.id, archived: !c.archived })
+                  toast(c.archived ? 'Category restored' : 'Category archived', 'neutral')
+                }}
+                className="text-xs text-soft hover:text-ink"
+              >
+                {c.archived ? 'Restore' : 'Archive'}
+              </button>
             </div>
           ))}
           {visibleCats.length === 0 && <p className="py-3 text-sm text-soft">No {kind} categories yet.</p>}
@@ -210,7 +285,19 @@ export default function Settings() {
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => { downloadFile('tally-transactions.csv', transactionsToCSV(txs, accounts, categories), 'text/csv'); toast('CSV exported', 'pos') }}>Export CSV</Button>
           <Button variant="ghost" onClick={() => { downloadFile('tally-data.json', JSON.stringify({ accounts, categories, transactions: txs }, null, 2), 'application/json'); toast('JSON exported', 'pos') }}>Export JSON</Button>
-          <Button variant="ghost" onClick={() => fileRef.current?.click()} disabled={importing}>{importing ? 'Importing…' : 'Import CSV'}</Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (isGuest) {
+                requireAuth()
+                return
+              }
+              fileRef.current?.click()
+            }}
+            disabled={importing}
+          >
+            {importing ? 'Importing…' : 'Import CSV'}
+          </Button>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={onImport} />
         </div>
       </Card>

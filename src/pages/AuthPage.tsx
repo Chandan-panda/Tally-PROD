@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { supabase, supabaseConfigured } from '../lib/supabase'
+import Logo from '../components/Logo'
 import { Button, Field, Input, Select, cls } from '../components/ui'
 import { useAuth } from '../auth'
 
@@ -126,9 +127,7 @@ export default function AuthPage({ embedded = false }: { embedded?: boolean }) {
 
       {!embedded && (
         <div className="absolute left-6 top-6 z-10 flex items-center gap-2.5">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-accent font-display text-lg font-semibold text-accentink shadow-[0_8px_24px_-8px_rgba(0,0,0,0.25)]">
-            T
-          </div>
+          <Logo className="h-9 w-9" />
           <span className="font-display text-xl font-semibold tracking-tight">
             Tally
           </span>
@@ -156,7 +155,7 @@ export default function AuthPage({ embedded = false }: { embedded?: boolean }) {
 
           {!supabaseConfigured && (
             <div className="mt-6 rounded-xl border border-neg/30 bg-neg/5 p-4 text-sm text-neg">
-              Supabase is not configured. Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>.
+              Supabase is not configured. Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> (or <code>VITE_SUPABASE_ANON_KEY</code>).
             </div>
           )}
 

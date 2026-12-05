@@ -3,8 +3,29 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from './lib/supabase'
 import { makeMoneyFmt } from './lib/format'
+import { applyTheme } from './lib/theme'
 import { useAuth } from './auth'
 import type { Account, Budget, Category, Goal, GoalContribution, Profile, RecurringRule, Split, Transaction } from './types'
+
+const PAGE_SIZE = 1000
+
+async function fetchAllPages<T>(
+  makeQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown; count?: number | null }>
+): Promise<T[]> {
+  const rows: T[] = []
+  let from = 0
+  while (true) {
+    const { data, error, count } = await makeQuery(from, from + PAGE_SIZE - 1)
+    if (error) throw error
+    const page = data || []
+    rows.push(...page)
+    if (page.length === 0) break
+    if (typeof count === 'number' && rows.length >= count) break
+    if (typeof count !== 'number' && page.length < PAGE_SIZE) break
+    from += page.length
+  }
+  return rows
+}
 
 export function useUid() {
   const { session } = useAuth()
@@ -23,19 +44,17 @@ function useTable<T>(table: string, order?: { col: string; asc?: boolean }) {
         return demoRows<T>(table as any)
       }
 
-      let q = supabase.from(table).select('*').eq('user_id', uid)
+      return fetchAllPages<T>((from, to) => {
+        let q = supabase.from(table).select('*', { count: 'exact' }).eq('user_id', uid)
 
-      if (order) {
-        q = q.order(order.col, {
-          ascending: order.asc ?? true
-        })
-      }
+        if (order) {
+          q = q.order(order.col, {
+            ascending: order.asc ?? true
+          })
+        }
 
-      const { data, error } = await q
-
-      if (error) throw error
-
-      return data as T[]
+        return q.order('id', { ascending: true }).range(from, to)
+      })
     }
   })
 }
@@ -71,16 +90,16 @@ export function useTransactions() {
         return demoRows<Transaction>('transactions')
       }
 
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('user_id', uid)
-        .order('date', { ascending: false })
-        .order('created_at', { ascending: false })
-
-      if (error) throw error
-
-      return data as Transaction[]
+      return fetchAllPages<Transaction>((from, to) =>
+        supabase
+          .from('transactions')
+          .select('*', { count: 'exact' })
+          .eq('user_id', uid)
+          .order('date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      )
     }
   })
 }
@@ -97,15 +116,15 @@ export function useSplits() {
         return demoRows<Split>('splits')
       }
 
-      const { data, error } = await supabase
-        .from('splits')
-        .select('*, shares:split_shares(*)')
-        .eq('user_id', uid)
-        .order('date', { ascending: false })
-
-      if (error) throw error
-
-      return data as Split[]
+      return fetchAllPages<Split>((from, to) =>
+        supabase
+          .from('splits')
+          .select('*, shares:split_shares(*)', { count: 'exact' })
+          .eq('user_id', uid)
+          .order('date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      )
     }
   })
 }
@@ -242,12 +261,30 @@ export function useSaveProfile() {
         throw new Error('No authenticated user')
       }
 
+      if (patch.theme) {
+        applyTheme(patch.theme, true)
+      }
+
       const { error } = await supabase
         .from('profiles')
-        .update(patch)
-        .eq('id', uid)
+        .upsert({ id: uid, ...patch }, { onConflict: 'id' })
 
       if (error) throw error
+    },
+    onMutate: async patch => {
+      if (!uid) return
+      await qc.cancelQueries({ queryKey: ['profile', uid] })
+      const prev = qc.getQueryData<Profile | null>(['profile', uid])
+      if (prev) {
+        qc.setQueryData<Profile>(['profile', uid], { ...prev, ...patch })
+      }
+      return { prev }
+    },
+    onError: (_err, _patch, ctx) => {
+      if (uid && ctx?.prev) {
+        qc.setQueryData(['profile', uid], ctx.prev)
+        if (ctx.prev.theme) applyTheme(ctx.prev.theme, true)
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['profile'] })

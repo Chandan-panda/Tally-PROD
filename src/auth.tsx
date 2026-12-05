@@ -55,6 +55,7 @@ function ensureProfile(uid: string): Promise<void> {
         id: uid,
         currency: 'INR',
         locale: 'en-IN',
+        theme: 'dark',
         display_name: meta.display_name || null,
         dob: meta.dob || null,
         gender: meta.gender || null

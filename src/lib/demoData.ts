@@ -31,7 +31,7 @@ export const DEMO_PROFILE: Profile = {
   display_name: 'Demo explorer',
   currency: 'INR',
   locale: 'en-IN',
-  theme: 'light',
+  theme: 'dark',
   first_day_of_week: 1,
   dob: null,
   gender: null
